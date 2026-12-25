@@ -16,6 +16,8 @@ BAND = {"morning": "04-12 Morning", "subah": "04-12 Morning", "afternoon": "12-1
         "evening": "17-22 Evening", "shaam": "17-22 Evening"}
 # metric key: (pattern, label, format). The first match wins, so specific ones come first.
 METRICS = {
+    "cancel_rate": (r"cancel\w* (orders? )?(rate|share|%|percent|percentage)|(rate|share|percent|percentage|%) (of )?(orders? )?(are |were |got )?cancel\w*", "Cancellation rate", "pct"),
+    "cancelled": (r"cancel\w*", "Cancelled orders", "int"),
     "effect": (r"(night|raat)\b.*\b(more|zyada|increase|affect|effect|asar)\b.*\b(day|din)\b|(day|din)\b.*\b(effect|asar|impact)\b", "Effect of nights on day orders", ""),
     "forecast": (r"forecast|predict\w*|next (4|four)? ?weeks?|agle|aage|future", "Forecast night orders", ""),
     "lift": (r"lift|experiment|free delivery (work\w*|help\w*|effect|impact|asar)|(effect|impact|asar) (of|ka) free delivery", "Free delivery test", ""),
@@ -39,8 +41,8 @@ FILLER = set("""a an the is are was were be do did does has have had what whats 
 please average avg total number count rate value all each every most least best worst highest lowest top bottom max min maximum minimum biggest largest smallest bada chhota kharab more less zyada kam sabse sab kya kitna kitne kitni kitnaa
 kaun kaunsa kaunsi kaunse kis hai hain ho tha the thi ka ki ke ko mein me se par aur ya batao bata dikhao mujhe zyaada compare comparison between across order orders place placed
 delivered delivery since after before launch week weeks hafta hafte last pichhle night nights raat day days din daytime free control group experiment paid fee fees waived cities city shehar store stores hour hours
-ordered come comes aate aata aati hote hota one single make get got happening big good bad percent percentage data zippto during also too only sirf har had wise""".split())
-HARD = r"\b(why|kyun|kyon|except|excluding|without|not|nahi|chhodkar|other than|should|correlat\w*|yesterday|today|kal|aaj|month\w*|mahin\w*|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekends?|rider\w*|promo\w*|discount\w*|cancel\w*)\b"
+hue hui hua gaye ordered got placed come comes aate aata aati hote hota one single make get got happening big good bad percent percentage data zippto during also too only sirf har had wise""".split())
+HARD = r"\b(why|kyun|kyon|except|excluding|without|not|nahi|chhodkar|other than|should|correlat\w*|yesterday|today|kal|aaj|month\w*|mahin\w*|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekends?|rider\w*|promo\w*|discount\w*)\b"
 LOW = r"lowest|least|worst|bottom|minimum|min|smallest|sabse (kam|kharab|chhota)"
 HIGH = r"highest|most|best|top|biggest|largest|maximum|max|sabse"
 # Everyday words, rewritten into words the rules below know.
@@ -75,6 +77,10 @@ def show(v, kind):
 
 def value(df, key):
     """One metric for one slice of orders."""
+    if key == "cancelled":
+        return df.cancelled.sum()
+    if key == "cancel_rate":
+        return df.cancelled.mean()
     night = df[df.day_night == "Night"]
     if key == "break_even":
         return mt.break_even(night)[0]
@@ -94,7 +100,8 @@ def sorry(why):
     return Answer(f"{why} You can also try an example question.", ok=False)
 
 
-def ask(q, orders, customers):
+def ask(q, orders, customers, cancelled=None):
+    """cancelled: cancelled orders, which are not part of the clean orders. Used only for cancellation questions."""
     t = " " + re.sub(r"\s+", " ", re.sub(r"[^\w%\s]", " ", q.lower().replace("on-time", "on time").replace("break-even", "break even"))).strip() + " "
     for a, b in SYNONYMS:
         t = re.sub(rf"\b(?:{a})(?!\w)", b, t)
@@ -118,6 +125,14 @@ def ask(q, orders, customers):
             return sorry("I cannot split by calendar day. The Overview page has a chart by day.")
         if has(r"per (customer|user)"):
             return sorry("I cannot work out figures per customer. The Experiment page has orders per user.")
+        if key in ("cancelled", "cancel_rate"):
+            if cancelled is None:
+                return sorry("I do not have cancelled orders here.")
+            if has("value|aov|average|avg|mean|refund\\w*"):
+                return sorry("For cancelled orders I only have the count and the rate.")
+            if key == "cancelled" and ("%" in t or has("rate|percent|percentage|share")):
+                key = "cancel_rate"
+            orders = pd.concat([orders.assign(cancelled=False), cancelled.assign(cancelled=True)], ignore_index=True)
         if key == "refund_rate" and has(r"how many|count|number|amount|kitne"):
             return sorry("I only have refunds as a share of GMV. Ask for the refund rate.")
         if key == "customers" and has(METRICS["orders"][0]):
@@ -129,7 +144,7 @@ def ask(q, orders, customers):
                 return sorry("The only share of orders I know is the night share.")
             key = "share"
     rest = t
-    for p in [METRICS[key][0], *(v[0] for v in GROUP.values()), *CITY, *BAND]:
+    for p in [METRICS[key][0], *([r"cancel\w*"] if key == "cancel_rate" else []), *(v[0] for v in GROUP.values()), *CITY, *BAND]:
         rest = re.sub(rf"\b(?:{p})(?!\w)", " ", rest)
     unknown = [w for w in re.findall(r"[a-z_]+", rest) if w not in FILLER]
     if unknown:
@@ -231,6 +246,12 @@ def ask(q, orders, customers):
             return sorry("Highest or lowest by what? Add “by city”, “by store”, “by week” or “by hour”.")
         v = value(df, key)
         text = f"{label}: **{show(v, kind)}**"
+        if key == "cancelled":
+            text += f", which is **{df.cancelled.mean():.1%}** of orders placed."
+            if parts == ["since launch", "day and night together"]:
+                text += f" Over all 16 weeks, including before launch, there were **{len(cancelled):,}**."
+        if key == "cancel_rate":
+            text += f" of orders placed ({df.cancelled.sum():,} of {len(df):,})."
         if key == "break_even":
             text = f"Stores get **{v:.1f}** night orders a night and need **{mt.break_even(df[df.day_night == 'Night'])[1]:.1f}** to break even."
         return Answer(text, read)

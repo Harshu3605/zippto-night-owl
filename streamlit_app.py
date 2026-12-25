@@ -33,7 +33,7 @@ st.markdown(f"""<style>
 
 @st.cache_data
 def load():
-    return pd.read_parquet(DATA / "orders.parquet"), pd.read_parquet(DATA / "customers.parquet")
+    return tuple(pd.read_parquet(DATA / f"{f}.parquet") for f in ("orders", "customers", "cancelled"))
 
 
 # ---------------------------------------------------------------- formatting
@@ -100,7 +100,7 @@ def styled(d, key, label, spec):
 
 
 # ---------------------------------------------------------------- filters
-orders, customers = load()
+orders, customers, cancelled = load()
 CITIES = sorted(customers.city.unique())
 with st.sidebar:
     st.markdown('<div class="brand">Zippto<span>NIGHT OWL</span></div>', unsafe_allow_html=True)
@@ -342,9 +342,9 @@ def ask_page():
     cols = st.columns(4)
     for i, q in enumerate(aq.EXAMPLES):
         if cols[i % 4].button(q, key=f"ex{i}", width="stretch"):
-            log.append((q, aq.ask(q, orders, customers)))
+            log.append((q, aq.ask(q, orders, customers, cancelled)))
     if typed := st.chat_input("For example: AOV by city at night", max_chars=200):
-        log.append((typed, aq.ask(typed, orders, customers)))
+        log.append((typed, aq.ask(typed, orders, customers, cancelled)))
     del log[:-20]
     for i, (q, a) in reversed(list(enumerate(log))):
         with st.container(border=True, key=f"card answer {i}"):

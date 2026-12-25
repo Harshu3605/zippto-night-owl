@@ -258,7 +258,7 @@ ai = f"""
 <ul>
 <li><b>Second calculation:</b> all 12 answers were recomputed from the raw files in separate pandas code. They matched the SQL.</li>
 <li><b>City figures in the memo:</b> these were also recomputed in pandas and matched.</li>
-<li><b>Automated tests:</b> 90 tests compare the dashboard with the answers and the experiment results, open every page, and check that the chat refuses questions it cannot answer.</li>
+<li><b>Automated tests:</b> 103 tests compare the dashboard with the answers and the experiment results, open every page, and check that the chat refuses questions it cannot answer.</li>
 <li><b>Sense checks:</b> no night orders appear before launch, the row counts add up at every cleaning step, and the test groups were alike before launch.</li>
 <li><b>My own check:</b> I tested the chat page myself and found an error. When I asked for the highest order value, it ignored "highest" and gave the average. The automated tests had missed this. The chat was fixed, and my questions were added to the tests.</li>
 </ul>
