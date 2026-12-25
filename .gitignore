@@ -1,0 +1,6 @@
+data/zippto.duckdb
+data/dataset.zip
+__pycache__/
+.venv/
+**/.pbi/
+.pytest_cache/

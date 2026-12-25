@@ -1,0 +1,40 @@
+{
+  "name": "ZipptoNight",
+  "dataColors": [
+    "#338ced",
+    "#d28e05",
+    "#00a888",
+    "#eb6263",
+    "#9887ef",
+    "#0aac23",
+    "#e24d8b",
+    "#e76624"
+  ],
+  "background": "#182036",
+  "foreground": "#eef2fb",
+  "tableAccent": "#338ced",
+  "foregroundNeutralSecondary": "#9aa6c4",
+  "foregroundNeutralTertiary": "#9aa6c4",
+  "backgroundLight": "#1d2743",
+  "backgroundNeutral": "#2a3552",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "outspacePane": [
+          {
+            "backgroundColor": {
+              "solid": {
+                "color": "#121a31"
+              }
+            },
+            "foregroundColor": {
+              "solid": {
+                "color": "#eef2fb"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

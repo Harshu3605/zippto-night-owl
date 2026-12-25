@@ -1,0 +1,25 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-US
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["Orders","Dates","Hours","Stores","Customers","Experiment results","Experiment weekly","Margin steps","DataFolder"]
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table Orders
+ref table Dates
+ref table Hours
+ref table Stores
+ref table Customers
+ref table 'Experiment results'
+ref table 'Experiment weekly'
+ref table 'Margin steps'
+
+ref cultureInfo en-US
+

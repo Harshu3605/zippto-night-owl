@@ -1,0 +1,50 @@
+table Customers
+	lineageTag: ffa37c18-703d-59b5-8710-78b702af45ad
+
+	measure 'Assigned users' = COUNTROWS ( 'Customers' )
+		formatString: #,0
+		lineageTag: 02bf915d-3023-55de-b363-f399a5d9c245
+
+	measure 'Night orders per assigned user' = DIVIDE ( [Night orders], [Assigned users] )
+		formatString: 0.0000
+		lineageTag: ad0ba756-b147-5e2d-94b1-d18d70821e9e
+
+	measure 'Night order lift' = VAR T = CALCULATE ( [Night orders per assigned user], 'Customers'[Experiment group] = "Free delivery" ) VAR C = CALCULATE ( [Night orders per assigned user], 'Customers'[Experiment group] = "Control" ) RETURN DIVIDE ( T - C, C )
+		formatString: 0.0%
+		lineageTag: 9b27ed99-ffab-5e2f-8666-dade433ba06d
+
+	measure 'Lift caption' = "Free " & FORMAT ( CALCULATE ( [Night orders per assigned user], 'Customers'[Experiment group] = "Free delivery" ), "0.000" ) & "  |  Control " & FORMAT ( CALCULATE ( [Night orders per assigned user], 'Customers'[Experiment group] = "Control" ), "0.000" )
+		isHidden
+		lineageTag: 9a164fd9-746a-513d-8234-c7f29047e481
+
+	column 'Customer ID'
+		dataType: string
+		isHidden
+		lineageTag: 269c67ed-8aea-5f6e-ad9c-29b9d63f0b68
+		summarizeBy: none
+		sourceColumn: Customer ID
+
+	column City
+		dataType: string
+		lineageTag: fd0e5c77-cbfe-5716-8619-de86e7cbd813
+		summarizeBy: none
+		sourceColumn: City
+
+	column 'Experiment group'
+		dataType: string
+		lineageTag: c4a6db99-17b2-5671-a48c-0a44786940bb
+		summarizeBy: none
+		sourceColumn: Experiment group
+
+	partition Customers = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "dim_customer.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Kept = Table.SelectColumns(Headers, {"customer_id", "city", "experiment_group"}),
+				    Typed = Table.TransformColumnTypes(Kept, {{"customer_id", type text}, {"city", type text}, {"experiment_group", type text}}, "en-US"),
+				    Renamed = Table.RenameColumns(Typed, {{"customer_id", "Customer ID"}, {"city", "City"}, {"experiment_group", "Experiment group"}})
+				in
+				    Renamed
+

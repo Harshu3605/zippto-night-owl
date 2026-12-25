@@ -1,0 +1,16 @@
+relationship 2d4612d2-ce3d-5614-a673-026543db4925
+	fromColumn: Orders.'Order date'
+	toColumn: Dates.Date
+
+relationship 2706a375-fc87-5a97-9385-31e5b912cb96
+	fromColumn: Orders.Hour
+	toColumn: Hours.Hour
+
+relationship 30044b5d-854f-5fe6-9162-de6412418363
+	fromColumn: Orders.'Store ID'
+	toColumn: Stores.Store
+
+relationship a2f29728-8a38-53af-abc3-9ff8c3ec3a5e
+	fromColumn: Orders.'Customer ID'
+	toColumn: Customers.'Customer ID'
+

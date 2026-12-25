@@ -1,0 +1,108 @@
+table 'Experiment results'
+	lineageTag: 07a67ede-15f6-5b47-9ad5-f74c54377ffe
+
+	measure Result = VAR p = SUM ( 'Experiment results'[p-value] ) VAR l = SUM ( 'Experiment results'[Lift] ) RETURN IF ( HASONEVALUE ( 'Experiment results'[Metric] ), IF ( p >= 0.05, "No clear change", IF ( l > 0, "▲ Higher", "▼ Lower" ) ) )
+		lineageTag: 7b70a26b-142a-5460-b11b-d05b2a2c2c2d
+
+	measure 'Result colour' = VAR p = SUM ( 'Experiment results'[p-value] ) VAR l = SUM ( 'Experiment results'[Lift] ) RETURN IF ( p >= 0.05, "#9aa6c4", IF ( l > 0, "#2fd0ae", "#ff8a8b" ) )
+		isHidden
+		lineageTag: 06296c44-8a2b-5298-a17a-3fec1350c9e4
+
+	measure 'Lift from' = FORMAT ( MINX ( 'Experiment weekly', IF ( 'Experiment weekly'[Week] = 9, 'Experiment weekly'[Lift raw] ) ), "0%" )
+		isHidden
+		lineageTag: a9853bb4-e9ba-572e-83eb-f0d2c2fae532
+
+	measure 'Experiment headline' = "Free delivery lifted night orders " & [Lift from] & " in week 9, but " & FORMAT ( ROUND ( CALCULATE ( SUM ( 'Experiment weekly'[Lift raw] ), 'Experiment weekly'[Week] = 16 ), 2 ) + 0, "0%" ) & " by week 16."
+		isHidden
+		lineageTag: 49394088-41a8-544f-8fd5-68560a12309c
+
+	column Sort
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 3edd0025-67c0-5ce1-8eae-209167404615
+		summarizeBy: none
+		sourceColumn: Sort
+
+	column Metric
+		dataType: string
+		lineageTag: 8adee45f-19b6-5678-a0eb-bc457ff14297
+		summarizeBy: none
+		sourceColumn: Metric
+		sortByColumn: Sort
+
+	column Control
+		dataType: double
+		formatString: #,0.000
+		lineageTag: 7cdaa2cb-4cee-5161-a96b-7f88b4ec84b3
+		summarizeBy: none
+		sourceColumn: Control
+
+	column 'Free delivery'
+		dataType: double
+		formatString: #,0.000
+		lineageTag: bec8e0b2-97d8-5e57-8662-dfbef3ea8c03
+		summarizeBy: none
+		sourceColumn: Free delivery
+
+	column Difference
+		dataType: double
+		formatString: #,0.000
+		lineageTag: 7f69cbaf-9058-5385-96b1-819761358dda
+		summarizeBy: none
+		sourceColumn: Difference
+
+	column 'Diff low'
+		dataType: double
+		formatString: #,0.000
+		lineageTag: 35db023c-1eb4-5a5d-a02e-16f9fa0a825c
+		summarizeBy: none
+		sourceColumn: Diff low
+
+	column 'Diff high'
+		dataType: double
+		formatString: #,0.000
+		lineageTag: 8dbc80df-566a-54de-978c-4d50e3db8a70
+		summarizeBy: none
+		sourceColumn: Diff high
+
+	column Lift
+		dataType: double
+		formatString: 0.0%
+		lineageTag: a38002dd-6f2c-583f-86b4-67007f6f290d
+		summarizeBy: none
+		sourceColumn: Lift
+
+	column 'Lift low'
+		dataType: double
+		formatString: 0.0%
+		lineageTag: 2d39084a-ef7d-5f3d-a6ed-a60bb41a43e0
+		summarizeBy: none
+		sourceColumn: Lift low
+
+	column 'Lift high'
+		dataType: double
+		formatString: 0.0%
+		lineageTag: 9046c6c1-2fe7-5119-b210-0551c823aca7
+		summarizeBy: none
+		sourceColumn: Lift high
+
+	column p-value
+		dataType: double
+		formatString: 0.000
+		lineageTag: 3e956895-949a-5f9e-b433-41bdeaef4722
+		summarizeBy: none
+		sourceColumn: p-value
+
+	partition 'Experiment results' = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "exp_results.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Kept = Table.SelectColumns(Headers, {"sort", "metric", "control", "free_delivery", "diff", "diff_low", "diff_high", "lift", "lift_low", "lift_high", "p_value"}),
+				    Typed = Table.TransformColumnTypes(Kept, {{"sort", Int64.Type}, {"metric", type text}, {"control", type number}, {"free_delivery", type number}, {"diff", type number}, {"diff_low", type number}, {"diff_high", type number}, {"lift", type number}, {"lift_low", type number}, {"lift_high", type number}, {"p_value", type number}}, "en-US"),
+				    Renamed = Table.RenameColumns(Typed, {{"sort", "Sort"}, {"metric", "Metric"}, {"control", "Control"}, {"free_delivery", "Free delivery"}, {"diff", "Difference"}, {"diff_low", "Diff low"}, {"diff_high", "Diff high"}, {"lift", "Lift"}, {"lift_low", "Lift low"}, {"lift_high", "Lift high"}, {"p_value", "p-value"}})
+				in
+				    Renamed
+

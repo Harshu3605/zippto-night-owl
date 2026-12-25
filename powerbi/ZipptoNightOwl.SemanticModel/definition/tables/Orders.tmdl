@@ -1,0 +1,247 @@
+table Orders
+	lineageTag: d3b7b7d8-d32d-5773-b5aa-9f4f5433ad7c
+
+	measure 'Order count' = COUNTROWS ( 'Orders' )
+		formatString: #,0
+		lineageTag: 944492e5-a003-5a8d-9141-ff092bff7a86
+
+	measure GMV = SUM ( 'Orders'[GMV amount] )
+		formatString: "₹"#,0
+		lineageTag: 3d3c9f37-80f7-582a-9e76-1a706b7503dc
+
+	measure 'GMV in crore' = DIVIDE ( [GMV], 10000000 )
+		formatString: \₹0.00" Cr"
+		lineageTag: fe09f490-c0ae-576a-b0a0-41e047247801
+
+	measure 'Net GMV' = [GMV] - SUM ( 'Orders'[Refund amount] )
+		formatString: "₹"#,0
+		lineageTag: 1aa6aa8c-c287-5926-9ecb-bb69e3e55262
+
+	measure AOV = DIVIDE ( [GMV], [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 1478d9f9-da97-554d-9a24-8bbe39b6e7b9
+
+	measure 'Net revenue per order' = DIVIDE ( SUM ( 'Orders'[Net revenue amount] ), [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 9e60b48b-19b7-5055-aa30-46b7670b6a9b
+
+	measure 'Rider cost per order' = DIVIDE ( SUM ( 'Orders'[Rider cost amount] ), [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: e365bdcc-074f-5904-bced-1132bdc8e75e
+
+	measure 'Packaging per order' = DIVIDE ( SUM ( 'Orders'[Packaging cost amount] ), [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: a398ee8e-1b47-58e0-bf32-ddbb26e5e12b
+
+	measure 'Night store cost per order' = DIVIDE ( SUM ( 'Orders'[Night store cost amount] ), [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: c5f677e1-fb35-5e3e-a375-549fdb392c99
+
+	measure Margin = SUM ( 'Orders'[Net revenue amount] ) - SUM ( 'Orders'[Rider cost amount] ) - SUM ( 'Orders'[Packaging cost amount] ) - SUM ( 'Orders'[Night store cost amount] )
+		formatString: "₹"#,0
+		lineageTag: 5604525c-d6e4-5f86-9d36-db53144a9984
+
+	measure 'Margin per order' = DIVIDE ( [Margin], [Order count] )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 44896011-68c7-578e-a85d-baa8358c80aa
+
+	measure 'Margin colour' = IF ( [Margin per order] < 0, "#eb6263", "#338ced" )
+		isHidden
+		lineageTag: d66dea53-2a71-5748-a86c-2f0b18a27022
+
+	measure 'On-time %' = DIVIDE ( SUM ( 'Orders'[On time flag] ), [Order count] )
+		formatString: 0.0%
+		lineageTag: cc01c69e-9c44-58aa-b738-0a8a98466923
+
+	measure 'Refund rate' = DIVIDE ( SUM ( 'Orders'[Refund amount] ), [GMV] )
+		formatString: 0.00%
+		lineageTag: 5e601c76-8832-5eb6-a159-d111d53d32cc
+
+	measure 'Night orders' = CALCULATE ( [Order count], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) )
+		formatString: #,0
+		lineageTag: be9bd374-4643-5e22-a20f-9ec1525fbba5
+
+	measure 'Night share' = DIVIDE ( [Night orders], [Order count] )
+		formatString: 0.0%
+		lineageTag: 3259bdb5-1898-5859-a1d9-65d3493e8a4f
+
+	measure 'Night margin per order' = CALCULATE ( [Margin per order], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 8dce2ed7-2e79-5fae-9352-cd3f571fad30
+
+	measure 'Night margin colour' = IF ( [Night margin per order] < 0, "#eb6263", "#338ced" )
+		isHidden
+		lineageTag: 3a02f97b-3468-523f-b297-8d7baa820142
+
+	measure 'Margin text colour' = IF ( [Margin per order] < 0, "#ff8a8b", "#eef2fb" )
+		isHidden
+		lineageTag: aaeb1ccd-6fd5-544f-ac38-851e2a0dbfb6
+
+	measure 'Night text colour' = IF ( [Night margin per order] < 0, "#ff8a8b", "#eef2fb" )
+		isHidden
+		lineageTag: 82ec6068-aea4-5301-a922-79957c35ab13
+
+	measure 'Orders caption' = "Night share " & FORMAT ( [Night share], "0.0%" )
+		isHidden
+		lineageTag: ed47d8a2-aa3f-51fb-95cd-4ab6ebc1c5ab
+
+	measure 'GMV caption' = "₹" & FORMAT ( DIVIDE ( [Net GMV], 10000000 ), "0.00" ) & " Cr after refunds"
+		isHidden
+		lineageTag: e6236dfd-7de5-5a6e-80f7-8db2eeb61764
+
+	measure 'AOV caption' = "Night " & FORMAT ( CALCULATE ( [AOV], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ), "₹#,0" ) & "  |  " & "Day " & FORMAT ( CALCULATE ( [AOV], KEEPFILTERS ( 'Hours'[Day or night] = "Day" ) ), "₹#,0" )
+		isHidden
+		lineageTag: c5c3120d-0059-5aa4-a873-bf96819c8301
+
+	measure 'Margin caption' = "Night " & FORMAT ( CALCULATE ( [Margin per order], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ), "₹#,0;-₹#,0" ) & "  |  " & "Day " & FORMAT ( CALCULATE ( [Margin per order], KEEPFILTERS ( 'Hours'[Day or night] = "Day" ) ), "₹#,0;-₹#,0" )
+		isHidden
+		lineageTag: 030be4fc-c318-5532-80d2-bcd0354a56cc
+
+	measure 'Repeat caption' = FORMAT ( CALCULATE ( DISTINCTCOUNT ( 'Orders'[Customer ID] ), KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ), "#,0" ) & " night customers"
+		isHidden
+		lineageTag: 236200a8-c288-5df4-80b2-f3622050a695
+
+	measure 'On-time caption' = "Night " & FORMAT ( CALCULATE ( [On-time %], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ), "0%" ) & "  |  Day " & FORMAT ( CALCULATE ( [On-time %], KEEPFILTERS ( 'Hours'[Day or night] = "Day" ) ), "0%" )
+		isHidden
+		lineageTag: 46b09b7b-8cc9-5941-85b9-3e68a057eb40
+
+	measure 'Overview headline' = VAR m = [Night margin per order] RETURN IF ( ISBLANK ( m ), "No night orders in this selection", "Each night order " & IF ( m < 0, "loses ₹", "earns ₹" ) & FORMAT ( ABS ( m ), "0.00" ) & ". Stores get " & FORMAT ( [Orders per store-night], "0" ) & " orders a night and need " & FORMAT ( [Break-even orders per store-night], "0" ) & " to break even." )
+		isHidden
+		lineageTag: 9ffb0fec-5c08-59b1-91ea-10a81dd738cd
+
+	measure 'Economics headline' = VAR b = [Night margin per order] + CALCULATE ( [Night store cost per order], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ) RETURN IF ( ISBLANK ( b ), "No night orders in this selection", "A night order makes ₹" & FORMAT ( b, "0.00" ) & " before store cost, then store cost takes ₹" & FORMAT ( CALCULATE ( [Night store cost per order], KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ), "0.00" ) & "." )
+		isHidden
+		lineageTag: cf54c33f-be74-54ca-85c7-86f9a2ffe2a9
+
+	measure 'Night step value' = VAR s = SELECTEDVALUE ( 'Margin steps'[Step] ) RETURN CALCULATE ( SWITCH ( s, "Net revenue", [Net revenue per order], "Rider", - [Rider cost per order], "Packaging", - [Packaging per order], "Store cost", - [Night store cost per order], [Margin per order] ), KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) )
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 4474a757-e035-5c89-8b8e-d8327b19401c
+
+	measure 'Night repeat rate' = VAR PerCustomer = CALCULATETABLE ( ADDCOLUMNS ( VALUES ( 'Orders'[Customer ID] ), "@n", [Order count] ), KEEPFILTERS ( 'Hours'[Day or night] = "Night" ) ) RETURN DIVIDE ( COUNTROWS ( FILTER ( PerCustomer, [@n] >= 2 ) ), COUNTROWS ( PerCustomer ) )
+		formatString: 0.0%
+		lineageTag: 3f0c75fe-5e1f-58b3-a4b0-3ddf2aa77c19
+
+	measure 'Orders per store-night' = CALCULATE ( DIVIDE ( COUNTROWS ( 'Orders' ), COUNTROWS ( SUMMARIZE ( 'Orders', 'Orders'[Store ID], 'Orders'[Order date] ) ) ), REMOVEFILTERS ( 'Hours' ), REMOVEFILTERS ( 'Customers'[Experiment group] ), 'Hours'[Day or night] = "Night" )
+		formatString: 0.0
+		lineageTag: 07b37b90-69b8-532e-acf1-a17f026c71f0
+
+	measure 'Break-even orders per store-night' = CALCULATE ( DIVIDE ( SUM ( 'Orders'[Night store cost amount] ), COUNTROWS ( SUMMARIZE ( 'Orders', 'Orders'[Store ID], 'Orders'[Order date] ) ) ) / ( [Margin per order] + [Night store cost per order] ), REMOVEFILTERS ( 'Hours' ), REMOVEFILTERS ( 'Customers'[Experiment group] ), 'Hours'[Day or night] = "Night" )
+		formatString: 0.0
+		lineageTag: 17f20975-709e-58c3-a312-6594fbc1277d
+
+	column 'Order date'
+		dataType: dateTime
+		isHidden
+		formatString: dd mmm yyyy
+		lineageTag: 649cac22-0ad1-5aec-be9f-6adacbd74217
+		summarizeBy: none
+		sourceColumn: Order date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Hour
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 04ef7ac7-436b-5976-9381-a1b0a46410dd
+		summarizeBy: none
+		sourceColumn: Hour
+
+	column 'Store ID'
+		dataType: string
+		isHidden
+		lineageTag: 024aa110-9593-519b-872e-2eb5724e41c9
+		summarizeBy: none
+		sourceColumn: Store ID
+
+	column 'Customer ID'
+		dataType: string
+		isHidden
+		lineageTag: bb3bc02d-0fd3-5133-b875-c25cb1b198fb
+		summarizeBy: none
+		sourceColumn: Customer ID
+
+	column 'GMV amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 0b452d45-b341-5f06-8436-65f4e71a5f16
+		summarizeBy: none
+		sourceColumn: GMV amount
+
+	column 'Discount amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 3c71cba3-e6da-5ce8-a372-36451fefef32
+		summarizeBy: none
+		sourceColumn: Discount amount
+
+	column 'Delivery fee amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 8328fd6a-d4b2-59d2-84c4-e05126e5a516
+		summarizeBy: none
+		sourceColumn: Delivery fee amount
+
+	column 'Refund amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 1401c9c6-c9f8-555f-bc1e-61d5f20acc9a
+		summarizeBy: none
+		sourceColumn: Refund amount
+
+	column 'Net revenue amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: ec25220a-1c75-5c86-8bc2-5cf565d41a37
+		summarizeBy: none
+		sourceColumn: Net revenue amount
+
+	column 'Rider cost amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: c9f619f0-34ce-5c99-be5f-9f7be407e1c5
+		summarizeBy: none
+		sourceColumn: Rider cost amount
+
+	column 'Packaging cost amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: de5341be-acb4-5b9b-8180-a01c71d1efe1
+		summarizeBy: none
+		sourceColumn: Packaging cost amount
+
+	column 'Night store cost amount'
+		dataType: double
+		isHidden
+		formatString: "₹"#,0.00;-"₹"#,0.00
+		lineageTag: 0fe432ae-2960-5680-a28c-7c2046b87e9c
+		summarizeBy: none
+		sourceColumn: Night store cost amount
+
+	column 'On time flag'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: baa2b381-4718-50a2-84a4-74e32bbfdd87
+		summarizeBy: none
+		sourceColumn: On time flag
+
+	partition Orders = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "fact_orders.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Kept = Table.SelectColumns(Headers, {"order_date", "hour_ist", "store_id", "customer_id", "gmv", "discount", "delivery_fee", "refund_gmv", "net_revenue", "rider_cost", "packaging_cost", "night_store_cost", "on_time"}),
+				    Typed = Table.TransformColumnTypes(Kept, {{"order_date", type date}, {"hour_ist", Int64.Type}, {"store_id", type text}, {"customer_id", type text}, {"gmv", type number}, {"discount", type number}, {"delivery_fee", type number}, {"refund_gmv", type number}, {"net_revenue", type number}, {"rider_cost", type number}, {"packaging_cost", type number}, {"night_store_cost", type number}, {"on_time", Int64.Type}}, "en-US"),
+				    Renamed = Table.RenameColumns(Typed, {{"order_date", "Order date"}, {"hour_ist", "Hour"}, {"store_id", "Store ID"}, {"customer_id", "Customer ID"}, {"gmv", "GMV amount"}, {"discount", "Discount amount"}, {"delivery_fee", "Delivery fee amount"}, {"refund_gmv", "Refund amount"}, {"net_revenue", "Net revenue amount"}, {"rider_cost", "Rider cost amount"}, {"packaging_cost", "Packaging cost amount"}, {"night_store_cost", "Night store cost amount"}, {"on_time", "On time flag"}})
+				in
+				    Renamed
+

@@ -1,0 +1,34 @@
+table Hours
+	lineageTag: 841b0592-3e56-56f0-b381-7633f1ddb27c
+
+	column Hour
+		dataType: int64
+		formatString: 0
+		lineageTag: e8a68d00-d2f1-5a2e-b643-92eb19c4ad30
+		summarizeBy: none
+		sourceColumn: Hour
+
+	column 'Day or night'
+		dataType: string
+		lineageTag: 6e0e95ae-360e-5ea3-91e5-080917c7f3b5
+		summarizeBy: none
+		sourceColumn: Day or night
+
+	column 'Hour band'
+		dataType: string
+		lineageTag: 8c9e9084-3ffb-5ffb-b231-77e8e8f006f3
+		summarizeBy: none
+		sourceColumn: Hour band
+
+	partition Hours = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "dim_hour.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Kept = Table.SelectColumns(Headers, {"hour_ist", "day_night", "hour_band"}),
+				    Typed = Table.TransformColumnTypes(Kept, {{"hour_ist", Int64.Type}, {"day_night", type text}, {"hour_band", type text}}, "en-US"),
+				    Renamed = Table.RenameColumns(Typed, {{"hour_ist", "Hour"}, {"day_night", "Day or night"}, {"hour_band", "Hour band"}})
+				in
+				    Renamed
+

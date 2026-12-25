@@ -1,0 +1,6 @@
+/// Folder holding the exported CSVs, with a trailing backslash. Change it after cloning the repo.
+expression DataFolder = "C:\Antigravity\Project\zippto\powerbi\data\" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 86e8d850-4670-5719-97e9-a73a76b0615f
+
+	annotation PBI_ResultType = Text
+

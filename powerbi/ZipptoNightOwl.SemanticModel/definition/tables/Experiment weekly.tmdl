@@ -1,0 +1,58 @@
+table 'Experiment weekly'
+	lineageTag: 326e685c-1b8e-5115-811e-a57e52164a64
+
+	measure 'Weekly lift' = SUM ( 'Experiment weekly'[Lift raw] )
+		formatString: 0.0%
+		lineageTag: 3ca9eb43-2b1b-588d-a451-7b179c09ac7a
+
+	measure '95% CI low' = SUM ( 'Experiment weekly'[Lift low raw] )
+		formatString: 0.0%
+		lineageTag: a7ebcf5f-cbdb-5cba-9ad7-7838546e7ee5
+
+	measure '95% CI high' = SUM ( 'Experiment weekly'[Lift high raw] )
+		formatString: 0.0%
+		lineageTag: 8f987b2c-b79f-5734-bd96-ed7e089a48c5
+
+	column Week
+		dataType: int64
+		formatString: 0
+		lineageTag: 88f65d46-d9e6-5be8-90ab-ce8a7da428ea
+		summarizeBy: none
+		sourceColumn: Week
+
+	column 'Lift raw'
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: 7ecbe714-7a82-539a-9727-c8f9002b333b
+		summarizeBy: none
+		sourceColumn: Lift raw
+
+	column 'Lift low raw'
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: 61e9cc20-e9d9-5f18-8315-9f89fe35eeb7
+		summarizeBy: none
+		sourceColumn: Lift low raw
+
+	column 'Lift high raw'
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: d0a198ed-db66-5487-9052-c8168d646432
+		summarizeBy: none
+		sourceColumn: Lift high raw
+
+	partition 'Experiment weekly' = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "exp_weekly.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Kept = Table.SelectColumns(Headers, {"week_no", "lift", "lift_low", "lift_high"}),
+				    Typed = Table.TransformColumnTypes(Kept, {{"week_no", Int64.Type}, {"lift", type number}, {"lift_low", type number}, {"lift_high", type number}}, "en-US"),
+				    Renamed = Table.RenameColumns(Typed, {{"week_no", "Week"}, {"lift", "Lift raw"}, {"lift_low", "Lift low raw"}, {"lift_high", "Lift high raw"}})
+				in
+				    Renamed
+
