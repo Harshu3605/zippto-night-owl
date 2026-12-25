@@ -12,6 +12,8 @@ Does midnight-to-4 AM delivery burn cash or build a habit? Analysis of about 340
 | Question SQL | [sql/02_questions.sql](sql/02_questions.sql) |
 | Independent pandas check | [src/verify.py](src/verify.py) |
 | Streamlit dashboard | [streamlit_app.py](streamlit_app.py), metrics in [metrics.py](metrics.py) |
+| Bonus: day orders and 4-week forecast | [bonus.py](bonus.py) |
+| Bonus: ask-the-data chat (rules, no AI model) | [ask.py](ask.py) |
 | Power BI project | [powerbi/ZipptoNightOwl.pbip](powerbi/ZipptoNightOwl.pbip) |
 
 ## Run the dashboard

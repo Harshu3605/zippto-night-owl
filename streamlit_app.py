@@ -5,6 +5,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import ask as aq
+import bonus as bn
 import metrics as mt
 
 st.set_page_config(page_title="Zippto Night Owl", page_icon="🦉", layout="wide")
@@ -100,14 +102,15 @@ orders, customers = load()
 CITIES = sorted(customers.city.unique())
 with st.sidebar:
     st.markdown('<div class="brand">Zippto<span>NIGHT OWL</span></div>', unsafe_allow_html=True)
-    page = st.radio("Page", ["Overview", "Unit economics", "Experiment"], label_visibility="collapsed")
+    page = st.radio("Page", ["Overview", "Unit economics", "Experiment", "Day orders", "Forecast", "Ask the data"], label_visibility="collapsed")
+    fixed = page in ("Day orders", "Forecast", "Ask the data")
     st.divider()
-    period = st.selectbox("Period", ["Since launch", "Before launch", "All 16 weeks"])
-    cities = st.multiselect("City", CITIES, placeholder="All")
-    bands = st.multiselect("Hour band", BANDS, placeholder="All")
+    period = st.selectbox("Period", ["Since launch", "Before launch", "All 16 weeks"], disabled=fixed)
+    cities = st.multiselect("City", CITIES, placeholder="All", disabled=page == "Ask the data")
+    bands = st.multiselect("Hour band", BANDS, placeholder="All", disabled=fixed)
     allowed = {"Since launch": range(9, 17), "Before launch": range(1, 9), "All 16 weeks": range(1, 17)}[period]
-    weeks = st.multiselect("Week", list(allowed), placeholder="All")
-    group = st.selectbox("Experiment group", ["All", "Free delivery", "Control"])
+    weeks = st.multiselect("Week", list(allowed), placeholder="All", disabled=fixed)
+    group = st.selectbox("Experiment group", ["All", "Free delivery", "Control"], disabled=fixed)
     st.caption("Clean delivered orders. Night = 00:00 to 04:00 IST. Launched 28 Sep 2026 (week 9).")
 
 # Store-night volume ignores the hour and group filters: a store-night is one unit of fixed cost.
@@ -261,8 +264,99 @@ def experiment():
                                      "p-value": lambda v: "<0.001" if v < .001 else f"{v:.3f}"}).map(tint, subset=["Result"]), hide_index=True, height=388)
 
 
-st.title({"Experiment": "Free delivery test"}.get(page, page), anchor=False)
-if page != "Experiment" and df.empty:
+def day_orders():
+    pool = orders[orders.city.isin(cities)] if cities else orders
+    u = bn.day_users(pool, customers[customers.city.isin(cities)] if cities else customers)
+    e, w, fr = bn.day_effect(u), bn.day_weekly(pool, u), bn.day_by_frequency(u)
+    x = mt.compare(u, "post")
+    clear = not e["low"] < 0 < e["high"]
+    headline(("Night customers changed their day orders compared with everyone else." if clear else "No sign that nights lift day orders. Night customers order as much by day as they did before launch.") + (f" ({' and '.join(cities)})" if cities else ""))
+    kpis([("Night customers", group_in(e["night_n"]), f"{group_in(e['other_n'])} never ordered at night", AMBER),
+          ("Day orders before launch", f"{e['night_pre']:.2f}", "Per night customer, 8 weeks", BLUE), ("Day orders after launch", f"{e['night_post']:.2f}", "Per night customer, 8 weeks", BLUE),
+          ("Change against others", f"{e['diff']:+.3f}", f"95% range {e['low']:+.3f} to {e['high']:+.3f}", GREY),
+          ("Free delivery test", f"{x['lift']:+.1%}", f"Day orders, 95% range {x['low']:+.1%} to {x['high']:+.1%}", TEAL)])
+    st.caption("Only the City filter applies on this page.")
+    a, b = st.columns(2)
+    with a:
+        f = go.Figure([go.Scatter(x=w.week, y=w[c], name=k, mode="lines+markers", line=dict(color=col, width=2.5), marker_size=7, hovertemplate="Week %{x}<br>%{y:.3f} day orders<extra>" + k + "</extra>")
+                       for c, k, col in (("other", "Never ordered at night", GREY), ("night", "Ordered at night", AMBER))])
+        f.add_vline(x=8.5, line_color=MUTED, line_dash="dot", annotation_text="Nights launch", annotation_font_color=MUTED, annotation_position="bottom right")
+        f.update_yaxes(rangemode="tozero")
+        f.update_xaxes(title="Week", dtick=1, range=[.5, 16.5])
+        chart(f, "Day orders per customer, by week", "Both groups stay level after nights launch")
+    with b:
+        f = go.Figure(go.Scatter(x=fr.freq.astype(str), y=fr.change, mode="markers", marker=dict(color=AMBER, size=11), error_y=dict(array=1.96 * fr.se, color=MUTED, thickness=1.5, width=6),
+                                 customdata=fr.customers, hovertemplate="%{x} night orders<br>%{y:+.3f} day orders<br>%{customdata:,} customers<extra></extra>"))
+        f.add_hline(y=0, line_color=MUTED, line_width=1)
+        f.update_xaxes(title="Night orders since launch", type="category")
+        chart(f, "Change in day orders, by number of night orders", "Per customer, 8 weeks after launch minus 8 weeks before, with 95% range")
+    st.info("Customers chose for themselves whether to order at night, so this comparison alone cannot prove cause. The free delivery test was random, and it also shows no clear change in day orders.")
+
+
+def forecast_page():
+    f, sc, best = bn.forecast(orders, customers, cities or None)
+    hist = bn.weekly_nights(orders)
+    hist = (hist[hist.city.isin(cities)] if cities else hist).groupby("week").n.sum()
+    where = " and ".join(cities) if cities else "all cities"
+    scen = st.segmented_control("Free delivery", ["Nothing changes", "Fee charged to everyone"], default="Nothing changes", key="scenario") or "Nothing changes"
+    scale = 2.0 if scen != "Nothing changes" else 1.0
+    t = f[f.scenario == scen].groupby("week").n.sum()
+    lo, hi = bn.with_range(t, best.rmse, scale)
+    headline(f"Expect about {group_in(t.iloc[0])} night orders a week from 23 November to 20 December ({where}).")
+    stores = bn.STORES * (len(cities) or len(CITIES))
+    kpis([("Next 4 weeks", group_in(t.sum()), f"Range {group_in(lo.sum())} to {group_in(hi.sum())}", AMBER), ("Last 4 weeks", group_in(hist.loc[13:16].sum()), "Actual night orders", BLUE),
+          ("Per store per night", n1(t.iloc[0] / 7 / stores), f"{stores} night stores", TEAL), ("Typical forecast error", pct(best.mape), "When tested on past weeks", GREY)])
+    st.caption("Only the City filter applies on this page. “Fee charged to everyone” scales up the customers who already pay the ₹25 night fee.")
+    a, b = st.columns([3, 2])
+    with a:
+        x = [16, *t.index]
+        g = go.Figure([go.Scatter(x=[*x, *x[::-1]], y=[hist[16], *hi, *lo[::-1], hist[16]], mode="lines", fill="toself", fillcolor="rgba(210,142,5,.2)", line_width=0, name="Likely range", hoverinfo="skip"),
+                       go.Scatter(x=hist.index, y=hist, name="Actual", mode="lines+markers", line=dict(color=BLUE, width=2.5), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Actual</extra>"),
+                       go.Scatter(x=x, y=[hist[16], *t], name="Forecast", mode="lines+markers", line=dict(color=AMBER, width=2.5, dash="dot"), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Forecast</extra>")])
+        g.update_yaxes(rangemode="tozero")
+        g.update_xaxes(title="Week", dtick=1)
+        chart(g, "Night orders by week", "Weeks 17 to 20 are the forecast")
+    with b, st.container(border=True, key="card methods"):
+        st.markdown("**How the method was chosen**")
+        st.caption("Later weeks were hidden and forecast from earlier ones, using all cities. The smallest error wins")
+        m = sc[["method", "mape", "worst"]].rename(columns=dict(method="Method", mape="Average error", worst="Largest error"))
+        st.dataframe(m.style.format({"Average error": "{:.1%}", "Largest error": "{:.1%}"}), hide_index=True)
+        st.caption("Only 8 weeks of night orders exist. The forecast cannot know about festivals, holidays or new offers.")
+    with st.container(border=True, key="card plan"):
+        st.markdown("**Weekly plan by city**")
+        st.caption("Night orders per week in weeks 17 to 20. No weekday pattern was found, so spread each week evenly")
+        p = f[f.week == 17].pivot(index="city", columns="scenario", values="n").reset_index()
+        p["per"] = p["Fee charged to everyone"] / 7 / bn.STORES
+        post = orders[(orders.week >= 9) & (orders.day_night == "Night") & (orders.grp == "Control")]
+        cm = post.assign(cm=post.net_revenue - post.rider - post.packaging).groupby("city").cm.mean()
+        p["need"] = [2300 / cm[c] for c in p.city]
+        p = p[["city", "Nothing changes", "Fee charged to everyone", "per", "need"]].rename(columns=dict(city="City", per="Orders per store per night, with fee", need="Needed to break even, with fee"))
+        st.dataframe(p.style.format({"Nothing changes": group_in, "Fee charged to everyone": group_in, "Orders per store per night, with fee": n1, "Needed to break even, with fee": n1}), hide_index=True)
+
+
+def ask_page():
+    st.caption("Ask in English or Hinglish. This chat follows fixed rules and does not use an AI model. If it does not understand a question, it says so. The sidebar filters do not apply here.")
+    log = st.session_state.setdefault("log", [])
+    cols = st.columns(4)
+    for i, q in enumerate(aq.EXAMPLES):
+        if cols[i % 4].button(q, key=f"ex{i}", width="stretch"):
+            log.append((q, aq.ask(q, orders, customers)))
+    if typed := st.chat_input("For example: AOV by city at night", max_chars=200):
+        log.append((typed, aq.ask(typed, orders, customers)))
+    del log[:-20]
+    for i, (q, a) in reversed(list(enumerate(log))):
+        with st.container(border=True, key=f"card answer {i}"):
+            st.markdown("**You asked**")
+            st.text(q)
+            st.markdown(a.text)
+            if a.read_as:
+                st.caption("Read as: " + a.read_as)
+            if a.table is not None:
+                st.dataframe(a.table.style.format(a.fmt), hide_index=True, key=f"answer table {i}")
+
+
+st.title({"Experiment": "Free delivery test", "Day orders": "Do nights lift day orders?", "Forecast": "Night forecast: next 4 weeks"}.get(page, page), anchor=False)
+if page != "Experiment" and not fixed and df.empty:
     st.info("No orders match these filters. Clear a filter in the sidebar.")
 else:
-    {"Overview": overview, "Unit economics": unit_economics, "Experiment": experiment}[page]()
+    {"Overview": overview, "Unit economics": unit_economics, "Experiment": experiment, "Day orders": day_orders, "Forecast": forecast_page, "Ask the data": ask_page}[page]()

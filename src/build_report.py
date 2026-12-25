@@ -1,8 +1,8 @@
 """Builds report/Zippto_Night_Owl_Report.pdf. Every figure is read from the cleaned database.
 
-Run after src/build.py and src/export_powerbi.py. Needs Edge or Chrome to print the PDF.
+Run after src/build.py, src/export_powerbi.py and src/export_streamlit.py. Needs Edge or Chrome to print the PDF.
 """
-import subprocess, tempfile
+import subprocess, sys, tempfile
 from math import erfc, sqrt
 from pathlib import Path
 
@@ -12,6 +12,9 @@ import pandas as pd
 from memo_numbers import scenario
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import bonus as bn
+
 REPO = "https://github.com/Harshu3605/zippto-night-owl"
 APP = "https://zippto-night-owl-harshu3605.streamlit.app"
 con = duckdb.connect(str(ROOT / "data/zippto.duckdb"), read_only=True)
@@ -209,6 +212,38 @@ aw = f"""
 {table(["", "Question", "Answer"], ans, "answers")}
 </section>"""
 
+# ---------- bonus ----------
+od, cu = pd.read_parquet(ROOT / "app_data/orders.parquet"), pd.read_parquet(ROOT / "app_data/customers.parquet")
+e = bn.day_effect(bn.day_users(od, cu))
+fc, sc_, best = bn.forecast(od, cu)
+wk17 = fc[fc.week == 17].pivot(index="city", columns="scenario", values="n")
+tot_w = wk17.sum()
+f_rows = []
+for c in [*CITIES, "All cities"]:
+    now, fee = (tot_w if c == "All cities" else wk17.loc[c])[["Nothing changes", "Fee charged to everyone"]]
+    (a, b), (a2, b2) = bn.with_range(now, best.rmse), bn.with_range(fee, best.rmse, 2)
+    f_rows.append([c, f"{now:,.0f}", f"{a:,.0f} to {b:,.0f}", f"{fee:,.0f}", f"{a2:,.0f} to {b2:,.0f}"])
+bonus = f"""
+<section class="page">
+<h1>Bonus</h1>
+<h2>Do night customers order more by day too?</h2>
+<p>There is no sign that they do. Their day orders stayed level after launch.</p>
+{table(["Day orders per customer", "8 weeks before launch", "8 weeks after launch", "Change"], [
+  [f"Ordered at night ({e['night_n']:,})", f"{e['night_pre']:.3f}", f"{e['night_post']:.3f}", f"{e['night_post'] - e['night_pre']:+.3f}".replace("-", "−")],
+  [f"Never ordered at night ({e['other_n']:,})", f"{e['other_pre']:.3f}", f"{e['other_post']:.3f}", f"{e['other_post'] - e['other_pre']:+.3f}"]], "num")}
+<p>The difference between the two changes is {e["diff"]:.3f} orders per customer (95% range {e["low"]:.3f} to {e["high"]:+.3f}), so it may be chance.
+Customers chose whether to order at night, so this comparison cannot prove cause. The free delivery test was random, and it agrees: day orders changed by {pct(dayu.lift, 1, True)} (95% range {pct(dayu.lift_low, 1, True)} to {pct(dayu.lift_high, 1, True)}).</p>
+<p>This also means night orders did not clearly replace day orders. It does not tell us what happens to day orders if a city loses its nights.</p>
+<h2>Night orders per week, 23 November to 20 December 2026</h2>
+{table(["City", "If nothing changes", "Range", "If everyone pays the fee", "Range"], f_rows, "num")}
+<p>Night orders should hold at about {tot_w["Nothing changes"]:,.0f} a week, or {4 * tot_w["Nothing changes"]:,.0f} over the four weeks. Charging everyone the fee gives almost the same volume, because the lift from free delivery had gone by week 16.</p>
+<p><b>Method.</b> Five simple methods were tested by hiding later weeks and forecasting them. Repeating the last week was the most accurate, with an average error of {pct(best.mape)}. The ranges are based on those errors.</p>
+<p><b>Limits.</b> There are only eight weeks of night orders, and one week carries a lot of weight. The forecast cannot know about festivals, holidays or new offers.</p>
+<h2>Ask the data</h2>
+<p>The dashboard has a chat page that answers questions in English or Hinglish, such as "Margin per night order by city". It follows fixed rules and does not use an AI model.
+It shows how it read each question, and it refuses questions it does not understand instead of guessing.</p>
+</section>"""
+
 ai = f"""
 <section class="page">
 <h1>AI judgment</h1>
@@ -217,13 +252,13 @@ ai = f"""
 <ul>
 <li><b>Cleaning and questions:</b> it profiled the raw files, then wrote the SQL for cleaning and for the 12 answers.</li>
 <li><b>Experiment:</b> it wrote the confidence intervals, the balance checks and the weekly analysis.</li>
-<li><b>Dashboards:</b> it generated the Power BI project files and the Streamlit app.</li>
+<li><b>Dashboards:</b> it generated the Power BI project files and the Streamlit app, including the forecast and the chat page.</li>
 </ul>
 <h2>How the work was checked</h2>
 <ul>
 <li><b>Second calculation:</b> all 12 answers were recomputed from the raw files in separate pandas code. They matched the SQL.</li>
 <li><b>City figures in the memo:</b> these were also recomputed in pandas and matched.</li>
-<li><b>Automated tests:</b> 23 tests compare the dashboard with the answers and the experiment results, and open every page under different filters.</li>
+<li><b>Automated tests:</b> 71 tests compare the dashboard with the answers and the experiment results, open every page, and check that the chat refuses questions it cannot answer.</li>
 <li><b>Sense checks:</b> no night orders appear before launch, the row counts add up at every cleaning step, and the test groups were alike before launch.</li>
 </ul>
 <p><b>What these checks cannot catch:</b> the same AI wrote the calculations and the checks. If it misread a definition, both would agree and both would be wrong. The definitions should be read against the brief by a person.</p>
@@ -255,7 +290,7 @@ td{border-bottom:1px solid #e3e7ef;padding:4.5px 7px;vertical-align:top}.neg{col
 svg{width:100%;font:11px 'Segoe UI',Arial;fill:#5b657a}svg .b{font-weight:700;fill:#1b2333}
 .memo{font-size:9.7pt;line-height:1.4}.memo h2{margin-top:10px}.memo p{margin-bottom:6px}.memo table{margin:4px 0 8px}.memo li{margin-bottom:3px}
 """
-html = f"<!doctype html><html lang='en'><meta charset='utf-8'><title>Zippto Night Owl report</title><style>{css}</style><body>{memo}{dq}{ue}{ex}{aw}{ai}</body></html>"
+html = f"<!doctype html><html lang='en'><meta charset='utf-8'><title>Zippto Night Owl report</title><style>{css}</style><body>{memo}{dq}{ue}{ex}{aw}{bonus}{ai}</body></html>"
 
 if __name__ == "__main__":
     out = ROOT / "report/Zippto_Night_Owl_Report.pdf"
