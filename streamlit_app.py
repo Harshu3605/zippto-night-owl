@@ -11,21 +11,23 @@ import metrics as mt
 
 st.set_page_config(page_title="Zippto Night Owl", page_icon="🦉", layout="wide")
 
-CARD, LINE, INK, MUTED = "#182036", "#2a3552", "#eef2fb", "#9aa6c4"
-BLUE, AMBER, TEAL, RED, GREY = "#338ced", "#d28e05", "#00a888", "#eb6263", "#8b95ad"
+# Palette: 0A1A1A, 174D4D and C9C0B3. Chart teals are lighter tints of 174D4D so they read on the dark cards.
+CARD, LINE, INK, MUTED = "#102626", "#1f4545", "#f4f1ec", "#a9b8b6"
+DAY, NIGHT, FREE, RED, GREY = "#4f9a97", "#C9C0B3", "#86d1c9", "#e0705f", "#6b7b7a"
 BANDS = ["00-04 Night", "04-12 Morning", "12-17 Afternoon", "17-22 Evening", "22-24 Late evening"]
 DATA = Path(__file__).parent / "app_data"
 
 st.markdown(f"""<style>
 .block-container {{padding: 3.2rem 2.5rem 2rem; max-width: 1500px;}}
-.headline {{background:#1a2747; border-left:4px solid {AMBER}; border-radius:8px; padding:12px 18px; font-size:1.1rem; font-weight:600; margin-bottom:14px;}}
+.headline {{background:#174D4D; border-left:4px solid {NIGHT}; border-radius:8px; padding:12px 18px; font-size:1.1rem; font-weight:600; margin-bottom:14px;}}
 .kpis {{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin-bottom:16px;}}
 .kpi {{background:{CARD}; border:1px solid {LINE}; border-top:3px solid var(--accent); border-radius:10px; padding:12px 14px; text-align:center;}}
 .kpi .label {{color:{MUTED}; font-size:.85rem; font-weight:600;}}
 .kpi .value {{font-size:1.65rem; font-weight:700; line-height:1.35;}}
 .kpi .note {{color:{MUTED}; font-size:.78rem;}}
 [class*="st-key-card"] {{background:{CARD}; border-radius:10px;}}
-.brand {{margin-bottom:14px; font-size:1.7rem; font-weight:700; line-height:1.1;}} .brand span {{display:block; color:{AMBER}; font-size:.8rem; letter-spacing:.08em;}}
+[data-testid="stMultiSelect"]:not(:has(input:disabled)) [data-tag], [data-testid="stMultiSelect"]:not(:has(input:disabled)) [data-tag] * {{color:#0A1A1A !important;}}
+.brand {{margin-bottom:14px; font-size:1.7rem; font-weight:700; line-height:1.1;}} .brand span {{display:block; color:{NIGHT}; font-size:.8rem; letter-spacing:.08em;}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -73,8 +75,8 @@ def chart(fig, title, note=None, height=330):
         return st.plotly_chart(fig, config=dict(displayModeBar=False))
 
 
-sign_colors = lambda v: [RED if x < 0 else BLUE for x in v]
-red_if_negative = lambda v: "color: #ff8a8b" if isinstance(v, (int, float)) and v < 0 else ""
+sign_colors = lambda v: [RED if x < 0 else DAY for x in v]
+red_if_negative = lambda v: "color: #ff9a8a" if isinstance(v, (int, float)) and v < 0 else ""
 
 
 def margin_bars(d, x, categorical=True):
@@ -133,15 +135,15 @@ def overview():
         headline(f"Each night order {'loses' if m < 0 else 'earns'} {rs(abs(m))}. Stores get {actual:.0f} orders a night and need {need:.0f} to break even.")
     else:
         headline("No night orders in this selection.")
-    kpis([("Orders", group_in(s["orders"]), f"Night share {pct(s['night_share'])}", BLUE), ("GMV", f"₹{s['gmv'] / 1e7:.2f} Cr", f"₹{s['net_gmv'] / 1e7:.2f} Cr after refunds", BLUE),
-          ("Average order value", rs(s["aov"]), both("aov", lambda v: rs(v, 0)), BLUE), ("Margin per order", rs(s["margin"]), both("margin", lambda v: rs(v, 0)), RED),
-          ("Night repeat rate", pct(s["night_repeat"]), f"{group_in(s['night_customers'])} night customers", AMBER), ("On-time", pct(s["on_time"]), both("on_time", lambda v: pct(v, 0)), TEAL)])
+    kpis([("Orders", group_in(s["orders"]), f"Night share {pct(s['night_share'])}", DAY), ("GMV", f"₹{s['gmv'] / 1e7:.2f} Cr", f"₹{s['net_gmv'] / 1e7:.2f} Cr after refunds", DAY),
+          ("Average order value", rs(s["aov"]), both("aov", lambda v: rs(v, 0)), DAY), ("Margin per order", rs(s["margin"]), both("margin", lambda v: rs(v, 0)), RED),
+          ("Night repeat rate", pct(s["night_repeat"]), f"{group_in(s['night_customers'])} night customers", NIGHT), ("On-time", pct(s["on_time"]), both("on_time", lambda v: pct(v, 0)), FREE)])
     a, b = st.columns(2)
     with a:
         grain = st.segmented_control("Orders by", ["Week", "Day"], default="Week", key="grain") or "Week"
         col = "week" if grain == "Week" else "order_date"
         g = df.groupby([col, "day_night"], observed=True).size().unstack(fill_value=0)
-        f = go.Figure([go.Bar(x=g.index, y=g[k], name=k, marker_color=c, hovertemplate="%{x}<br>%{y:,} orders<extra>" + k + "</extra>") for k, c in (("Day", BLUE), ("Night", AMBER)) if k in g])
+        f = go.Figure([go.Bar(x=g.index, y=g[k], name=k, marker_color=c, hovertemplate="%{x}<br>%{y:,} orders<extra>" + k + "</extra>") for k, c in (("Day", DAY), ("Night", NIGHT)) if k in g])
         f.update_layout(barmode="stack")
         f.update_xaxes(title=grain, dtick=1 if grain == "Week" else None)
         chart(f, f"Orders by {grain.lower()}", "Night orders sit on top of day orders")
@@ -171,16 +173,16 @@ def unit_economics():
     else:
         headline("No night orders in this selection.")
     nm = night.get("margin")
-    kpis([("Margin per order", rs(s["margin"]), f"Night {rs(nm, 0)} | Day {rs(day.get('margin'), 0)}", BLUE),
-          ("Night margin per order", rs(nm), "After rider, packaging and store cost", RED, "#ff8a8b" if ok(nm) and nm < 0 else INK),
-          ("Night orders per store", n1(actual), "Average per store per night", AMBER), ("Needed to break even", n1(need), "Orders per store per night", TEAL)])
+    kpis([("Margin per order", rs(s["margin"]), f"Night {rs(nm, 0)} | Day {rs(day.get('margin'), 0)}", DAY),
+          ("Night margin per order", rs(nm), "After rider, packaging and store cost", RED, "#ff9a8a" if ok(nm) and nm < 0 else INK),
+          ("Night orders per store", n1(actual), "Average per store per night", NIGHT), ("Needed to break even", n1(need), "Orders per store per night", FREE)])
     a, b = st.columns(2)
     if night["orders"]:
         with a:
             steps = [night["revenue"], -night["rider"], -night["packaging"], -night["store_cost"], night["margin"]]
             f = go.Figure(go.Waterfall(x=["Net revenue", "Rider", "Packaging", "Store cost", "Margin"], y=steps, measure=["relative"] * 4 + ["total"], text=[rs(v) for v in steps],
-                                       textposition="outside", textfont_color=INK, cliponaxis=False, connector_line_color=GREY, increasing_marker_color=BLUE,
-                                       decreasing_marker_color=RED, totals_marker_color=AMBER, hovertemplate="%{x}<br>%{text}<extra></extra>"))
+                                       textposition="outside", textfont_color=INK, cliponaxis=False, connector_line_color=GREY, increasing_marker_color=DAY,
+                                       decreasing_marker_color=RED, totals_marker_color=NIGHT, hovertemplate="%{x}<br>%{text}<extra></extra>"))
             f.update_yaxes(visible=False, range=[min(0, night["margin"]) - 25, night["revenue"] + 18])
             chart(f, "Where the money goes on a night order", "₹ per night order")
         with b:
@@ -189,7 +191,7 @@ def unit_economics():
             rows = [(k, *mt.break_even(g)) for k, g in store_night.groupby(key, observed=True)]
             d = pd.DataFrame(rows, columns=[key, "actual", "need"]).sort_values("actual")
             f = go.Figure([go.Bar(y=d[key], x=d[c], name=n, orientation="h", marker_color=k, text=[n1(v) for v in d[c]], textposition="outside", textfont_color=INK, cliponaxis=False,
-                                  hovertemplate="%{y}<br>%{x:.1f} orders<extra>" + n + "</extra>") for c, n, k in (("need", "Needed to break even", GREY), ("actual", "Actual", AMBER))])
+                                  hovertemplate="%{y}<br>%{x:.1f} orders<extra>" + n + "</extra>") for c, n, k in (("need", "Needed to break even", GREY), ("actual", "Actual", NIGHT))])
             f.update_layout(legend_traceorder="reversed")
             f.update_xaxes(visible=False)
             chart(f, "Night orders per store vs break-even", f"Per store per night, stores in {one}" if one else "Per store per night. Filter to one city to see its stores")
@@ -234,21 +236,21 @@ def experiment():
     n = r[r.metric == "Night orders per user"].iloc[0]
     m = r[r.metric == "Night margin per user, before store cost"].iloc[0]
     sizes = users.grp.value_counts()
-    kpis([("Assigned users", group_in(len(users)), f"Free {group_in(sizes.get('Free delivery', 0))} | Control {group_in(sizes.get('Control', 0))}", BLUE),
+    kpis([("Assigned users", group_in(len(users)), f"Free {group_in(sizes.get('Free delivery', 0))} | Control {group_in(sizes.get('Control', 0))}", DAY),
           ("Night orders per user", f"{n.free:.3f}", f"Control {n.control:.3f}", GREY),
-          ("Lift in night orders", f"{n.lift:+.1%}", f"95% range {n.low:+.1%} to {n.high:+.1%}", TEAL),
-          ("Change in night margin per user", f"{m.lift:+.1%}", f"95% range {m.low:+.1%} to {m.high:+.1%}", RED, "#ff8a8b" if m.lift < 0 else INK)])
+          ("Lift in night orders", f"{n.lift:+.1%}", f"95% range {n.low:+.1%} to {n.high:+.1%}", FREE),
+          ("Change in night margin per user", f"{m.lift:+.1%}", f"95% range {m.low:+.1%} to {m.high:+.1%}", RED, "#ff9a8a" if m.lift < 0 else INK)])
     st.caption("Follows the City, Week and Hour band filters. Period and Experiment group do not apply: the test always compares both groups after launch.")
     a, b = st.columns(2)
     with a:
         f = go.Figure([go.Scatter(x=w.week, y=w[c], name=k, mode="lines+markers", line=dict(color=col, width=2.5), marker_size=8,
-                                  hovertemplate="Week %{x}<br>%{y:.4f} orders per user<extra>" + k + "</extra>") for c, k, col in (("control", "Control", GREY), ("free", "Free delivery", TEAL))])
+                                  hovertemplate="Week %{x}<br>%{y:.4f} orders per user<extra>" + k + "</extra>") for c, k, col in (("control", "Control", GREY), ("free", "Free delivery", FREE))])
         f.update_yaxes(rangemode="tozero")
         f.update_xaxes(title="Week", dtick=1)
         chart(f, "Night orders per user, by week", "All assigned users, including those who never ordered at night")
     with b:
-        f = go.Figure([go.Scatter(x=[*w.week, *w.week[::-1]], y=[*w.high, *w.low[::-1]], mode="lines", fill="toself", fillcolor="rgba(0,168,136,.2)", line_width=0, name="95% range", hoverinfo="skip"),
-                       go.Scatter(x=w.week, y=w.lift, name="Lift", mode="lines+markers", line=dict(color=TEAL, width=2.5), marker_size=8, customdata=w[["low", "high"]],
+        f = go.Figure([go.Scatter(x=[*w.week, *w.week[::-1]], y=[*w.high, *w.low[::-1]], mode="lines", fill="toself", fillcolor="rgba(134,209,201,.18)", line_width=0, name="95% range", hoverinfo="skip"),
+                       go.Scatter(x=w.week, y=w.lift, name="Lift", mode="lines+markers", line=dict(color=FREE, width=2.5), marker_size=8, customdata=w[["low", "high"]],
                                   hovertemplate="Week %{x}<br>%{y:.1%} (%{customdata[0]:.1%} to %{customdata[1]:.1%})<extra></extra>")])
         f.add_hline(y=0, line_color=MUTED, line_width=1)
         f.update_yaxes(tickformat=".0%")
@@ -259,7 +261,7 @@ def experiment():
         st.caption("Margins in ₹, before the fixed store cost. Result needs p below 0.05. Ten metrics are tested, so treat p-values near 0.05 with care")
         r.insert(1, "Result", ["No clear change" if not p < .05 else "▲ Higher" if x > 0 else "▼ Lower" for p, x in zip(r.p, r.lift)])
         t = r.rename(columns=dict(metric="Metric", control="Control", free="Free delivery", diff="Difference", lift="Lift", low="95% low", high="95% high", p="p-value"))
-        tint = lambda v: {"▲": "color: #2fd0ae", "▼": "color: #ff8a8b"}.get(v[0], f"color: {MUTED}")
+        tint = lambda v: {"▲": "color: #86d1c9", "▼": "color: #ff9a8a"}.get(v[0], f"color: {MUTED}")
         st.dataframe(t.style.format({**dict.fromkeys(["Control", "Free delivery", "Difference"], "{:,.3f}"), **dict.fromkeys(["Lift", "95% low", "95% high"], "{:+.1%}"),
                                      "p-value": lambda v: "<0.001" if v < .001 else f"{v:.3f}"}).map(tint, subset=["Result"]), hide_index=True, height=388)
 
@@ -271,26 +273,26 @@ def day_orders():
     x = mt.compare(u, "post")
     clear = not e["low"] < 0 < e["high"]
     headline(("Night customers changed their day orders compared with everyone else." if clear else "No sign that nights lift day orders. Night customers order as much by day as they did before launch.") + (f" ({' and '.join(cities)})" if cities else ""))
-    kpis([("Night customers", group_in(e["night_n"]), f"{group_in(e['other_n'])} never ordered at night", AMBER),
-          ("Day orders before launch", f"{e['night_pre']:.2f}", "Per night customer, 8 weeks", BLUE), ("Day orders after launch", f"{e['night_post']:.2f}", "Per night customer, 8 weeks", BLUE),
+    kpis([("Night customers", group_in(e["night_n"]), f"{group_in(e['other_n'])} never ordered at night", NIGHT),
+          ("Day orders before launch", f"{e['night_pre']:.2f}", "Per night customer, 8 weeks", DAY), ("Day orders after launch", f"{e['night_post']:.2f}", "Per night customer, 8 weeks", DAY),
           ("Change against others", f"{e['diff']:+.3f}", f"95% range {e['low']:+.3f} to {e['high']:+.3f}", GREY),
-          ("Free delivery test", f"{x['lift']:+.1%}", f"Day orders, 95% range {x['low']:+.1%} to {x['high']:+.1%}", TEAL)])
+          ("Free delivery test", f"{x['lift']:+.1%}", f"Day orders, 95% range {x['low']:+.1%} to {x['high']:+.1%}", FREE)])
     st.caption("Only the City filter applies on this page.")
     a, b = st.columns(2)
     with a:
         f = go.Figure([go.Scatter(x=w.week, y=w[c], name=k, mode="lines+markers", line=dict(color=col, width=2.5), marker_size=7, hovertemplate="Week %{x}<br>%{y:.3f} day orders<extra>" + k + "</extra>")
-                       for c, k, col in (("other", "Never ordered at night", GREY), ("night", "Ordered at night", AMBER))])
+                       for c, k, col in (("other", "Never ordered at night", GREY), ("night", "Ordered at night", NIGHT))])
         f.add_vline(x=8.5, line_color=MUTED, line_dash="dot", annotation_text="Nights launch", annotation_font_color=MUTED, annotation_position="bottom right")
         f.update_yaxes(rangemode="tozero")
         f.update_xaxes(title="Week", dtick=1, range=[.5, 16.5])
         chart(f, "Day orders per customer, by week", "Both groups stay level after nights launch")
     with b:
-        f = go.Figure(go.Scatter(x=fr.freq.astype(str), y=fr.change, mode="markers", marker=dict(color=AMBER, size=11), error_y=dict(array=1.96 * fr.se, color=MUTED, thickness=1.5, width=6),
+        f = go.Figure(go.Scatter(x=fr.freq.astype(str), y=fr.change, mode="markers", marker=dict(color=NIGHT, size=11), error_y=dict(array=1.96 * fr.se, color=MUTED, thickness=1.5, width=6),
                                  customdata=fr.customers, hovertemplate="%{x} night orders<br>%{y:+.3f} day orders<br>%{customdata:,} customers<extra></extra>"))
         f.add_hline(y=0, line_color=MUTED, line_width=1)
         f.update_xaxes(title="Night orders since launch", type="category")
         chart(f, "Change in day orders, by number of night orders", "Per customer, 8 weeks after launch minus 8 weeks before, with 95% range")
-    st.info("Customers chose for themselves whether to order at night, so this comparison alone cannot prove cause. The free delivery test was random, and it also shows no clear change in day orders.")
+    st.caption("Customers chose for themselves whether to order at night, so this comparison alone cannot prove cause. The free delivery test was random, and it also shows no clear change in day orders.")
 
 
 def forecast_page():
@@ -304,15 +306,15 @@ def forecast_page():
     lo, hi = bn.with_range(t, best.rmse, scale)
     headline(f"Expect about {group_in(t.iloc[0])} night orders a week from 23 November to 20 December ({where}).")
     stores = bn.STORES * (len(cities) or len(CITIES))
-    kpis([("Next 4 weeks", group_in(t.sum()), f"Range {group_in(lo.sum())} to {group_in(hi.sum())}", AMBER), ("Last 4 weeks", group_in(hist.loc[13:16].sum()), "Actual night orders", BLUE),
-          ("Per store per night", n1(t.iloc[0] / 7 / stores), f"{stores} night stores", TEAL), ("Typical forecast error", pct(best.mape), "When tested on past weeks", GREY)])
+    kpis([("Next 4 weeks", group_in(t.sum()), f"Range {group_in(lo.sum())} to {group_in(hi.sum())}", NIGHT), ("Last 4 weeks", group_in(hist.loc[13:16].sum()), "Actual night orders", DAY),
+          ("Per store per night", n1(t.iloc[0] / 7 / stores), f"{stores} night stores", FREE), ("Typical forecast error", pct(best.mape), "When tested on past weeks", GREY)])
     st.caption("Only the City filter applies on this page. “Fee charged to everyone” scales up the customers who already pay the ₹25 night fee.")
     a, b = st.columns([3, 2])
     with a:
         x = [16, *t.index]
-        g = go.Figure([go.Scatter(x=[*x, *x[::-1]], y=[hist[16], *hi, *lo[::-1], hist[16]], mode="lines", fill="toself", fillcolor="rgba(210,142,5,.2)", line_width=0, name="Likely range", hoverinfo="skip"),
-                       go.Scatter(x=hist.index, y=hist, name="Actual", mode="lines+markers", line=dict(color=BLUE, width=2.5), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Actual</extra>"),
-                       go.Scatter(x=x, y=[hist[16], *t], name="Forecast", mode="lines+markers", line=dict(color=AMBER, width=2.5, dash="dot"), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Forecast</extra>")])
+        g = go.Figure([go.Scatter(x=[*x, *x[::-1]], y=[hist[16], *hi, *lo[::-1], hist[16]], mode="lines", fill="toself", fillcolor="rgba(201,192,179,.18)", line_width=0, name="Likely range", hoverinfo="skip"),
+                       go.Scatter(x=hist.index, y=hist, name="Actual", mode="lines+markers", line=dict(color=DAY, width=2.5), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Actual</extra>"),
+                       go.Scatter(x=x, y=[hist[16], *t], name="Forecast", mode="lines+markers", line=dict(color=NIGHT, width=2.5, dash="dot"), marker_size=8, hovertemplate="Week %{x}<br>%{y:,.0f} night orders<extra>Forecast</extra>")])
         g.update_yaxes(rangemode="tozero")
         g.update_xaxes(title="Week", dtick=1)
         chart(g, "Night orders by week", "Weeks 17 to 20 are the forecast")
