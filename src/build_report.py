@@ -258,7 +258,7 @@ ai = f"""
 <ul>
 <li><b>Second calculation:</b> all 12 answers were recomputed from the raw files in separate pandas code. They matched the SQL.</li>
 <li><b>City figures in the memo:</b> these were also recomputed in pandas and matched.</li>
-<li><b>Automated tests:</b> 71 tests compare the dashboard with the answers and the experiment results, open every page, and check that the chat refuses questions it cannot answer.</li>
+<li><b>Automated tests:</b> 90 tests compare the dashboard with the answers and the experiment results, open every page, and check that the chat refuses questions it cannot answer.</li>
 <li><b>Sense checks:</b> no night orders appear before launch, the row counts add up at every cleaning step, and the test groups were alike before launch.</li>
 </ul>
 <p><b>What these checks cannot catch:</b> the same AI wrote the calculations and the checks. If it misread a definition, both would agree and both would be wrong. The definitions should be read against the brief by a person.</p>

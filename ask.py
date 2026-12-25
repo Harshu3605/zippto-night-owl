@@ -32,15 +32,22 @@ METRICS = {
     "customers": (r"customers?|users?|grahak", "Customers who ordered", "int"),
     "orders": (r"orders?|demand|volume", "Orders", "int"),
 }
-GROUP = {"city": (r"cit(y|ies)|shehar|shahar", "City"), "week": (r"(by|per|each|every|which|har|kis|kaunse) (week|hafte|hafta)|weekly|week ?wise|trend|week by week", "Week"),
+GROUP = {"city": (r"cit(y|ies)|shehar|shahar", "City"), "week": (r"(by|per|each|every|which|har|kis|kaunse|highest|lowest) (week|hafte|hafta)|weekly|week ?wise|trend|week by week", "Week"),
          "store": (r"stores?", "Store"), "hour_band": (r"hour ?bands?|time of day", "Hour band"), "hour": (r"hours?|hourly|ghante|ghanta", "Hour"),
          "grp": (r"(by|each|both) (experiment )?groups?|groups", "Experiment group")}
 FILLER = set("""a an the is are was were be do did does has have had what whats which who how many much show tell me give of in on at for to from by per and or vs versus with it this that there i we our us
-please average avg total number count rate value all each every most least best worst highest lowest top bottom max min maximum minimum more less zyada kam sabse sab kya kitna kitne kitni kitnaa
+please average avg total number count rate value all each every most least best worst highest lowest top bottom max min maximum minimum biggest largest smallest bada chhota kharab more less zyada kam sabse sab kya kitna kitne kitni kitnaa
 kaun kaunsa kaunsi kaunse kis hai hain ho tha the thi ka ki ke ko mein me se par aur ya batao bata dikhao mujhe zyaada compare comparison between across order orders place placed
 delivered delivery since after before launch week weeks hafta hafte last pichhle night nights raat day days din daytime free control group experiment paid fee fees waived cities city shehar store stores hour hours
-ordered one single make get got happening big good bad percent percentage data zippto during also too only sirf har had wise""".split())
+ordered come comes aate aata aati hote hota one single make get got happening big good bad percent percentage data zippto during also too only sirf har had wise""".split())
 HARD = r"\b(why|kyun|kyon|except|excluding|without|not|nahi|chhodkar|other than|should|correlat\w*|yesterday|today|kal|aaj|month\w*|mahin\w*|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekends?|rider\w*|promo\w*|discount\w*|cancel\w*)\b"
+LOW = r"lowest|least|worst|bottom|minimum|min|smallest|sabse (kam|kharab|chhota)"
+HIGH = r"highest|most|best|top|biggest|largest|maximum|max|sabse"
+# Everyday words, rewritten into words the rules below know.
+SYNONYMS = [(r"times? of (the )?day", "hour band"), (r"quietest|slowest", "lowest"), (r"most expensive|costliest|sabse (mehenga|mehnga|mahanga)", "highest value"), (r"cheapest|least expensive|sabse sasta", "lowest value"),
+            (r"peak|busiest|rush|busy", "highest"), (r"(order )?(price|keemat|kimat|daam)( of (an? )?orders?)?", "order value"),
+            (r"(highest|lowest) value orders?", r"\1 order value"), (r"(what|which|kis|kaunsa|kaunse) (time|samay)", "which hour"),
+            (r"(highest|lowest|sabse zyada|sabse kam) (orders? )?(time|times|samay)", r"\1 orders hour")]
 EXAMPLES = ["Margin per night order by city", "Which store loses the most at night?", "On-time % for night vs day", "Hyderabad mein raat ke kitne orders?", "Night orders by week in Mumbai",
             "Did free delivery work?", "Do night users order more by day?", "Forecast the next 4 weeks"]
 
@@ -84,11 +91,13 @@ def value(df, key):
 
 
 def sorry(why):
-    return Answer(f"{why} Try one of the example questions.", ok=False)
+    return Answer(f"{why} You can also try an example question.", ok=False)
 
 
 def ask(q, orders, customers):
     t = " " + re.sub(r"\s+", " ", re.sub(r"[^\w%\s]", " ", q.lower().replace("on-time", "on time").replace("break-even", "break even"))).strip() + " "
+    for a, b in SYNONYMS:
+        t = re.sub(rf"\b(?:{a})(?!\w)", b, t)
     has = lambda p: re.search(rf"\b(?:{p})(?!\w)", t)
     if not t.strip():
         return sorry("Please type a question.")
@@ -98,6 +107,9 @@ def ask(q, orders, customers):
     hard = re.search(HARD, t)
     if hard:
         return sorry(f"I cannot handle “{hard[1]}” questions. I can only look up numbers, not explain causes or use fields outside this dashboard.")
+    crowd = re.search(r"\b(peak|busiest|rush|busy|quietest)\b", q.lower())
+    if key is None and has(f"{HIGH}|{LOW}") and (has(GROUP["hour"][0]) or crowd and has("|".join(GROUP[g][0] for g in ("hour_band", "store", "city")) + "|weeks?")):
+        key = "orders"
     if key is None:
         return sorry("I could not find a metric in that question.")
     # Phrases that would otherwise be read as something else.
@@ -209,6 +221,14 @@ def ask(q, orders, customers):
     label = {("repeat", False): "Repeat rate", ("orders", True): "Night orders"}.get((key, bool(is_night and not is_day)), label)
     read = f"{label} · " + " · ".join(parts)
     if not groups:
+        if has(f"{LOW}|{HIGH}"):
+            # "Highest order value" means one order. For anything else, highest needs something to compare.
+            if key in ("aov", "gmv") and has("order") and not has("average|avg|aov|mean"):
+                least = has(LOW)
+                x = df.loc[df.gmv.idxmin() if least else df.gmv.idxmax()]
+                return Answer(f"The {'smallest' if least else 'largest'} single order was **{show(x.gmv, 'rs')}** ({x.city}, week {x.week}). The average order is **{show(df.gmv.mean(), 'rs')}**.",
+                              f"{'Smallest' if least else 'Largest'} single order by GMV · " + " · ".join(parts))
+            return sorry("Highest or lowest by what? Add “by city”, “by store”, “by week” or “by hour”.")
         v = value(df, key)
         text = f"{label}: **{show(v, kind)}**"
         if key == "break_even":
@@ -224,15 +244,17 @@ def ask(q, orders, customers):
         return Answer("No orders match that question.", read, ok=False)
     first = names[groups[0]]
     timeline = groups[0] in ("week", "hour", "hour_band")
-    low = has(r"lowest|least|worst|bottom|minimum|min|sabse kam|sabse kharab|smallest") or (key in ("margin", "total_margin") and has(r"los\w+|nuksan|ghata|ghaate|burn\w*"))
+    low = has(LOW) or (key in ("margin", "total_margin") and has(r"los\w+|nuksan|ghata|ghaate|burn\w*"))
     if key == "refund_rate" and has("worst|sabse kharab"):
         low = None
-    if not timeline or has(r"highest|most|best|top|lowest|least|worst|sabse"):
+    if not timeline or has(f"{LOW}|{HIGH}"):
         order = tab.sort_values(label, ascending=bool(low))
         tab = tab if timeline else order
         lead = order.iloc[0]
-        name = ", ".join(("Week " if names[x] == "Week" else "Hour " if names[x] == "Hour" else "") + str(lead[names[x]]) for x in groups)
+        name = ", ".join(f"Week {lead['Week']}" if x == "week" else f"{lead['Hour']:02d}:00 to {lead['Hour'] + 1:02d}:00" if x == "hour" else str(lead[names[x]]) for x in groups)
         text = f"**{name}** is {'lowest' if low else 'highest'} at **{show(lead[label], kind)}**."
+        if key in ("margin", "total_margin") and lead[label] < 0:
+            text = f"**{name}** has the {'biggest' if low else 'smallest'} loss: **{show(abs(lead[label]), kind)}**{' per order' if key == 'margin' else ''}." + ("" if low else " Every one of them loses money.")
     else:
         text = f"{label}: from **{show(tab[label].iloc[0], kind)}** ({first.lower()} {tab[first].iloc[0]}) to **{show(tab[label].iloc[-1], kind)}** ({first.lower()} {tab[first].iloc[-1]})."
     fmt = {label: lambda v: show(v, kind)}
